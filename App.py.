@@ -1,0 +1,26 @@
+import io, tempfile, os
+import streamlit as st
+from traceability_updater import update_workbook
+
+st.set_page_config(page_title="Traceability updater", page_icon="🧶")
+st.title("Traceability report updater")
+st.caption("Upload the main workbook and any monthly Weaving / Dispatch files. Download the updated workbook.")
+
+main = st.file_uploader("1. Main workbook (.xlsx)", type=["xlsx"])
+weaving = st.file_uploader("2. Weaving production file(s)", type=["xlsx", "xls", "csv"], accept_multiple_files=True)
+dispatch = st.file_uploader("3. Dispatch file(s)", type=["xlsx", "xls", "csv"], accept_multiple_files=True)
+
+if st.button("Update workbook", type="primary", disabled=not (main and (weaving or dispatch))):
+    with tempfile.TemporaryDirectory() as tmp:
+        src, out = os.path.join(tmp, "main.xlsx"), os.path.join(tmp, "updated.xlsx")
+        open(src, "wb").write(main.getvalue())
+        rep = update_workbook(src, out, weaving, dispatch)
+        data = open(out, "rb").read()
+    st.success(f"Weaving rows added: {rep['weaving_added']} | Dispatch rows added: {rep['dispatch_added']}")
+    if rep["new_sheets"]:
+        st.info("New SKU sheets created: " + ", ".join(rep["new_sheets"]))
+    for n in rep["notes"]:
+        st.warning(n)
+    st.dataframe([{"SKU": k, **v} for k, v in rep["per_sheet"].items()], use_container_width=True)
+    st.download_button("Download updated workbook", data, file_name="Traceability_updated.xlsx",
+                       mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
